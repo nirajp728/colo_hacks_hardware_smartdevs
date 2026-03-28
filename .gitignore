@@ -1,0 +1,47 @@
+# =========================
+# FRONTEND (VITE)
+# =========================
+
+# Logs
+frontend/logs
+frontend/*.log
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+frontend/pnpm-debug.log*
+frontend/lerna-debug.log*
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+
+# Editor files
+frontend/.vscode/*
+!frontend/.vscode/extensions.json
+frontend/.idea
+frontend/.DS_Store
+frontend/*.suo
+frontend/*.ntvs*
+frontend/*.njsproj
+frontend/*.sln
+frontend/*.sw?
+
+# Environment file
+frontend/.env
+
+# =========================
+# GENERAL (OPTIONAL - ROOT)
+# =========================
+
+# Python / Flask (since you have backend)
+__pycache__/
+*.pyc
+.env
+
+# OS files
+.DS_Store
+
+# Logs (global)
+*.log
