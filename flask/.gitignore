@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+venv/
+env/
+ENV/
+
+# Python specific
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyTorch/YOLO Models (Optional: Ignore large model files if you don't want to track them in git)
+# Uncomment the line below if you want to ignore the YOLO model file
+# yolov8n-pose.pt

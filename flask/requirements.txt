@@ -1,0 +1,7 @@
+aiohttp
+aiortc
+av
+opencv-python
+ultralytics
+numpy
+flask
