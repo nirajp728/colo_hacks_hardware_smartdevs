@@ -4,6 +4,7 @@ const EncryptedSensorSchema = new mongoose.Schema(
   {
     patientId: {
       type: mongoose.Schema.Types.ObjectId,
+      ref: 'Patient', // 👈 Added reference for consistency
       required: true,
       index: true
     },
@@ -21,6 +22,4 @@ const EncryptedSensorSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-export default mongoose.model(
-  "EncryptedSensor", EncryptedSensorSchema
-);
+export default mongoose.model("EncryptedSensor", EncryptedSensorSchema);

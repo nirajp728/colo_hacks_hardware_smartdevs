@@ -4,7 +4,7 @@ const sensorDataSchema = new mongoose.Schema({
   // Patient Reference
   patientId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User', // Update to 'Patient' if needed
+    ref: 'Patient', // 👈 Updated to match your Patient model name
     required: true,
     index: true
   },

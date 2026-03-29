@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-// 🟢 IMPORTED 'Footprints' and 'User' for the new motion component
 import { Search, Bell, Thermometer, Heart, Activity, Moon, ShieldCheck, Footprints, User } from 'lucide-react';
 import SoftCard from '../components/SoftCard';
 import '@google/model-viewer';
@@ -9,9 +8,6 @@ import toast from 'react-hot-toast';
 import html2pdf from 'html2pdf.js';
 import { Download, FileText } from 'lucide-react';
 
-// ==========================================
-// 📈 SVG PATH GENERATOR ALGORITHM
-// ==========================================
 const generatePath = (dataArray, min, max, smooth = false) => {
   if (!dataArray || dataArray.length === 0) return "";
   const width = 100;
@@ -48,7 +44,6 @@ export default function Dashboard() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiReportText, setAiReportText] = useState("");
   
-  // Rolling Arrays for Graphs
   const [graphHistory, setGraphHistory] = useState({
     bpm: Array(20).fill(72),
     temp: Array(20).fill(36.5),
@@ -56,16 +51,12 @@ export default function Dashboard() {
     ecg: Array(80).fill(512) 
   });
 
-  // ==========================================
-  // ⏱️ 10-MINUTE ROLLING AVERAGE STATE
-  // ==========================================
   const [avgMetrics, setAvgMetrics] = useState({ bpm: 0, temp: 0, spo2: 0, count: 0 });
 
   useEffect(() => {
     const handleSensorData = (data) => {
       setLiveData(data);
 
-      // Update Graph Arrays
       setGraphHistory(prev => ({
         bpm: [...prev.bpm.slice(1), data.bpm > 10 ? data.bpm : prev.bpm[prev.bpm.length - 1]],
         temp: [...prev.temp.slice(1), data.temp > 10 ? data.temp : prev.temp[prev.temp.length - 1]],
@@ -73,11 +64,9 @@ export default function Dashboard() {
         ecg: [...prev.ecg.slice(1), data.ecg !== undefined ? data.ecg : prev.ecg[prev.ecg.length - 1]]
       }));
 
-      // Calculate 10-Minute Moving Average
       setAvgMetrics(prev => {
         const newCount = prev.count + 1;
         const windowSize = Math.min(newCount, 600); 
-        
         const validBpm = data.bpm > 10 ? data.bpm : prev.bpm || 72;
         const validTemp = data.temp > 10 ? data.temp : prev.temp || 36.5;
         const validSpo2 = data.spo2 > 10 ? data.spo2 : prev.spo2 || 98;
@@ -98,10 +87,14 @@ export default function Dashboard() {
     return () => socket.off("sensor:data", handleSensorData);
   }, []);
 
-  // --- AI PREDICTIVE CLINICAL METRICS ---
+  // ==========================================
+  // 🧠 ORDERED AI PREDICTIVE METRICS
+  // ==========================================
+  
+  // 1. Cardio Stress
   const cardioStress = useMemo(() => {
     if (!liveData) return { score: 0, status: "Loading..." };
-    let stress = ((liveData.bpm - 60) / 120) * 100; 
+    let stress = ((liveData.bpm - 60) / 80) * 100; 
     if (liveData.move === 1) stress *= 0.4; 
     else if (liveData.sit === 1) stress *= 0.8; 
     else if (liveData.sleep === 1) stress *= 1.5; 
@@ -112,6 +105,7 @@ export default function Dashboard() {
     return { score: finalScore, status };
   }, [liveData]);
 
+  // 2. Respiratory
   const respiratoryStatus = useMemo(() => {
     if (!liveData) return { text: "Calibrating...", color: "text-slate-400" };
     if (liveData.sleep === 0) return { text: "Normal (Awake)", color: "text-blue-500 dark:text-blue-400" };
@@ -120,6 +114,7 @@ export default function Dashboard() {
     return { text: "Apnea Risk Detected 🚨", color: "text-red-500 font-bold" };
   }, [liveData]);
 
+  // 3. Systemic Stability (Required by HRV)
   const systemicStability = useMemo(() => {
     if (!liveData) return 100;
     let score = 100;
@@ -131,22 +126,27 @@ export default function Dashboard() {
     return Math.min(100, Math.max(0, score)).toFixed(0);
   }, [liveData]);
 
-  // 🟢 NEW: PATIENT MOTION STATE EVALUATOR
+  // 4. HRV Status (Depends on Systemic Stability)
+  const hrvStatus = useMemo(() => {
+    if (!liveData || avgMetrics.count < 5) return { text: "Calculating...", color: "text-slate-400" };
+    if (systemicStability >= 90 && liveData.bpm >= 60 && liveData.bpm <= 85) return { text: "Optimal", color: "text-emerald-400" };
+    if (systemicStability >= 75) return { text: "Good", color: "text-blue-400" };
+    if (liveData.bpm > 100 || systemicStability < 60) return { text: "Stressed", color: "text-orange-400" };
+    return { text: "Fair", color: "text-yellow-400" };
+  }, [liveData, systemicStability, avgMetrics.count]);
+
+  // 5. Patient Motion State Evaluator
   const patientMotionState = useMemo(() => {
     if (!liveData) return { text: "Calibrating", icon: Activity, color: "text-slate-400", bg: "bg-slate-50 dark:bg-slate-800/10" };
     if (liveData.move === 1) return { text: "Moving", icon: Footprints, color: "text-emerald-500", bg: "bg-emerald-50 dark:bg-emerald-500/10" };
     if (liveData.sit === 1) return { text: "Sitting", icon: User, color: "text-amber-500", bg: "bg-amber-50 dark:bg-amber-500/10" };
     if (liveData.sleep === 1) return { text: "Sleeping", icon: Moon, color: "text-indigo-500", bg: "bg-indigo-50 dark:bg-indigo-500/10" };
-    return { text: "Resting", icon: User, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-500/10" }; // Default idle state
+    return { text: "Resting", icon: User, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-500/10" };
   }, [liveData]);
 
-  // ==========================================
-  // 📄 GEMINI PDF GENERATION & EMAIL LOGIC
-  // ==========================================
   const generatePDFReport = async () => {
     setIsGenerating(true);
     const toastId = toast.loading("🤖 Gemini is analyzing vitals...");
-
     try {
       const res = await fetch('http://localhost:4000/api/reports/generate', {
         method: 'POST',
@@ -160,7 +160,6 @@ export default function Dashboard() {
           stability: systemicStability
         })
       });
-      
       const data = await res.json();
       setAiReportText(data.summary);
       toast.success("Analysis complete! Generating PDF...", { id: toastId });
@@ -168,7 +167,6 @@ export default function Dashboard() {
       setTimeout(() => {
         const element = document.getElementById('pdf-report-template');
         element.style.display = 'block'; 
-
         const opt = {
           margin: 0.5,
           filename: `Clinical_Report_${new Date().toISOString().split('T')[0]}.pdf`,
@@ -193,7 +191,6 @@ export default function Dashboard() {
           setIsGenerating(false);
         });
       }, 500);
-
     } catch (error) {
       toast.error("Failed to generate report", { id: toastId });
       setIsGenerating(false);
@@ -203,7 +200,6 @@ export default function Dashboard() {
   return (
     <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="flex-1 flex flex-col h-full gap-6 min-w-0 transition-colors duration-300">
       
-      {/* HEADER */}
       <header className="flex justify-between items-start w-full z-10 pt-2 px-2 flex-shrink-0">
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }}>
           <h1 className="text-[28px] font-bold text-slate-800 dark:text-white tracking-tight transition-colors">Good Morning, Don Bosco Institute of Technology!</h1>
@@ -231,13 +227,10 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* DASHBOARD 3-COLUMN LAYOUT */}
       <div className="flex-1 flex gap-6 overflow-hidden pb-2 min-h-0">
         
         {/* ================= LEFT COLUMN ================= */}
         <div className="w-[320px] xl:w-[360px] flex flex-col gap-6 overflow-y-auto pr-2 scrollbar-hide flex-shrink-0">
-          
-          {/* 🧠 CLINICAL ANALYTICS */}
           <SoftCard delay={0.1} className="flex-shrink-0 flex flex-col p-6">
             <div className="mb-6">
               <h2 className="text-xl font-bold text-slate-800 dark:text-white transition-colors">Clinical Analytics</h2>
@@ -288,7 +281,6 @@ export default function Dashboard() {
             </div>
           </SoftCard>
 
-          {/* --- LIVE ECG WAVEFORM --- */}
           <SoftCard delay={0.2} className="relative h-48 flex flex-col p-5 overflow-hidden flex-shrink-0 bg-slate-900 border-none transition-colors shadow-[0_15px_40px_rgba(0,0,0,0.2)]">
             <div className="flex justify-between items-start z-10 mb-2">
               <div className="flex items-center gap-3">
@@ -303,7 +295,9 @@ export default function Dashboard() {
               </div>
               <div className="text-right">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">HRV Status</p>
-                <p className="text-[13px] font-black text-emerald-400 leading-tight">Optimal</p>
+                <p className={`text-[13px] font-black leading-tight ${hrvStatus.color}`}>
+                  {hrvStatus.text}
+                </p>
               </div>
             </div>
             <div className="absolute inset-0 top-16 opacity-20 pointer-events-none" style={{ backgroundImage: `linear-gradient(to right, #334155 1px, transparent 1px), linear-gradient(to bottom, #334155 1px, transparent 1px)`, backgroundSize: '20px 20px' }}></div>
@@ -316,7 +310,7 @@ export default function Dashboard() {
           </SoftCard>
         </div>
 
-        {/* ================= MIDDLE COLUMN (3D Body Image & CONNECTED CALLOUTS) ================= */}
+        {/* ================= MIDDLE COLUMN ================= */}
         <div className="flex-1 flex flex-col z-10 min-w-[300px]">
           <SoftCard delay={0.3} className="flex-1 relative flex flex-col overflow-hidden p-0 transition-colors bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-blue-50/50 to-slate-100/50 dark:from-slate-800 dark:to-slate-900 border border-white/60 dark:border-slate-700/50">
              
@@ -325,16 +319,13 @@ export default function Dashboard() {
               <model-viewer src="/anatomy3.glb" auto-rotate camera-controls disable-zoom rotation-per-second="15deg" shadow-intensity="1" style={{ width: '100%', height: '100%', outline: 'none' }} className="drop-shadow-[0_30px_50px_rgba(0,0,0,0.2)] dark:drop-shadow-[0_20px_40px_rgba(0,0,0,0.5)] transition-all z-10"></model-viewer>
             </div>
 
-            {/* The SVG Lines connecting cards to the body parts */}
             <svg className="absolute inset-0 w-full h-full pointer-events-none z-10" preserveAspectRatio="none" viewBox="0 0 100 100">
               <path d="M 10 20 L 40 20 L 50 15" className="stroke-orange-400/80 dark:stroke-orange-400/80 stroke-[1.5] fill-none" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" style={{ filter: 'drop-shadow(0px 0px 3px rgba(249, 115, 22, 0.4))' }} />
               <path d="M 10 60 L 35 60 L 45 32" className="stroke-blue-400/80 dark:stroke-blue-400/80 stroke-[1.5] fill-none" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" style={{ filter: 'drop-shadow(0px 0px 3px rgba(59, 130, 246, 0.4))' }} />
               <path d="M 90 20 L 65 20 L 52 32" className="stroke-red-400/80 dark:stroke-red-400/80 stroke-[1.5] fill-none" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" style={{ filter: 'drop-shadow(0px 0px 3px rgba(239, 68, 68, 0.4))' }} />
-              {/* 🟢 NEW: Avg Activity Line */}
               <path d="M 90 55 L 65 55 L 50 55" className="stroke-indigo-400/80 dark:stroke-indigo-400/80 stroke-[1.5] fill-none" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" style={{ filter: 'drop-shadow(0px 0px 3px rgba(99, 102, 241, 0.4))' }} />
             </svg>
 
-            {/* Bullseye Targets on the Body (Positioned anatomically) */}
             <div className="absolute top-[15%] left-[50%] -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-orange-400/80 flex items-center justify-center z-10 pointer-events-none shadow-[0_0_10px_rgba(249,115,22,0.3)]">
               <div className="w-1.5 h-1.5 bg-orange-500 rounded-full shadow-[0_0_8px_#f97316]"></div>
             </div>
@@ -347,12 +338,10 @@ export default function Dashboard() {
               <div className="w-1.5 h-1.5 bg-red-500 rounded-full shadow-[0_0_8px_#ef4444]"></div>
             </div>
 
-            {/* 🟢 NEW: Target 4 - Anatomical Pelvis/Legs (For Activity) */}
             <div className="absolute top-[55%] left-[50%] -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-indigo-400/80 flex items-center justify-center z-10 pointer-events-none shadow-[0_0_10px_rgba(99,102,241,0.3)]">
               <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full shadow-[0_0_8px_#6366f1]"></div>
             </div>
 
-            {/* CALLOUT CARDS */}
             <div className="absolute top-[15%] left-[5%] w-[35%] max-w-[150px] bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl rounded-2xl p-2.5 xl:p-3 border border-white/80 dark:border-slate-600/50 shadow-[0_8px_25px_rgba(0,0,0,0.06)] flex items-center gap-3 z-20 pointer-events-none transition-colors">
               <div className="w-8 h-8 rounded-full bg-orange-50 dark:bg-orange-500/10 flex items-center justify-center flex-shrink-0 shadow-inner">
                 <Thermometer size={16} className="text-orange-500" />
@@ -383,7 +372,6 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* 🟢 NEW: Callout 4 - Patient Motion Activity (Middle-Bottom Right) */}
             <div className="absolute top-[55%] right-[5%] w-[35%] max-w-[150px] bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl rounded-2xl p-2.5 xl:p-3 border border-white/80 dark:border-slate-600/50 shadow-[0_8px_25px_rgba(0,0,0,0.06)] flex items-center gap-3 z-20 pointer-events-none transition-colors flex-row-reverse text-right">
               <div className={`w-8 h-8 rounded-full ${patientMotionState.bg} flex items-center justify-center flex-shrink-0 shadow-inner`}>
                 <patientMotionState.icon size={16} className={patientMotionState.color} />
@@ -394,7 +382,6 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* Floating Bottom Card (Heart Rate Graph) */}
             <div className="absolute bottom-6 left-6 right-6 bg-white/70 dark:bg-slate-800/80 backdrop-blur-2xl rounded-[1.5rem] p-5 shadow-[0_15px_40px_rgba(0,0,0,0.08)] dark:shadow-[0_15px_40px_rgba(0,0,0,0.4)] border border-white/80 dark:border-slate-600/50 flex items-center justify-between z-20 pointer-events-none transition-colors">
                <div className="flex items-center gap-4">
                   <div className="w-12 h-12 bg-white dark:bg-red-500/10 rounded-2xl flex items-center justify-center transition-colors shadow-[0_4px_15px_rgba(239,68,68,0.15)]">
@@ -416,8 +403,6 @@ export default function Dashboard() {
 
         {/* ================= RIGHT COLUMN ================= */}
         <div className="w-[300px] xl:w-[340px] flex flex-col gap-6 overflow-y-auto pr-2 scrollbar-hide flex-shrink-0">
-          
-          {/* LIVE DATA: Heart Rate */}
           <SoftCard delay={0.4} className="relative h-40 xl:h-44 flex flex-col p-5 overflow-hidden flex-shrink-0">
             <div className="flex items-center gap-3 z-10">
               <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center shadow-inner"><Heart size={18} className="text-red-500 fill-red-500" /></div>
@@ -444,7 +429,6 @@ export default function Dashboard() {
             </div>
           </SoftCard>
 
-          {/* LIVE DATA: Temperature */}
           <SoftCard delay={0.5} className="relative h-40 xl:h-44 flex flex-col p-5 overflow-hidden flex-shrink-0">
             <div className="flex items-center gap-3 z-10">
               <div className="w-10 h-10 rounded-full bg-orange-50 dark:bg-orange-500/10 flex items-center justify-center shadow-inner"><Thermometer size={18} className="text-orange-500" /></div>
@@ -473,7 +457,6 @@ export default function Dashboard() {
             </div>
           </SoftCard>
 
-          {/* LIVE DATA: SpO2 Level */}
           <SoftCard delay={0.6} className="relative h-40 xl:h-44 flex flex-col p-5 overflow-hidden flex-shrink-0">
             <div className="flex items-center gap-3 z-10">
               <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center shadow-inner"><Activity size={18} className="text-blue-500" /></div>
@@ -501,13 +484,9 @@ export default function Dashboard() {
               <span className="text-[10px] font-bold text-slate-400 uppercase">%</span>
             </div>
           </SoftCard>
-
         </div>
       </div>
 
-      {/* ========================================== */}
-      {/* 📄 HIDDEN PDF TEMPLATE (Only visible during export) */}
-      {/* ========================================== */}
       <div id="pdf-report-template" className="hidden bg-white text-slate-800 p-10 w-[8.5in] min-h-[11in]">
         <div className="border-b-2 border-slate-200 pb-6 mb-6 flex justify-between items-end">
           <div>
